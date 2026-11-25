@@ -9,6 +9,8 @@ development workflow.
   into your existing workflows and systems
 - [Driver telemetry](driver-telemetry.md): Publish driver metrics and events,
   the driver_type categories, and the workspace checks
+- [Observability demos](observability-demos.md): Recorded runs of driver
+  telemetry, in-cluster logs, and the generated alerting and dashboards
 
 ```{toctree}
 :maxdepth: 1
@@ -17,4 +19,5 @@ setup/index.md
 examples/index.md
 integration-patterns/index.md
 driver-telemetry.md
+observability-demos.md
 ```

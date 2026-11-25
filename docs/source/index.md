@@ -29,23 +29,32 @@ board sits on your desk, in a shared lab, or runs as a virtual device. Tests sta
 ordinary pytest or shell scripts with no job language to learn, and every
 component runs on infrastructure you control.
 
-See Jumpstarter in action:
+See Jumpstarter in action. This recording leases an exporter, drives a power
+operation on it, and then follows that one operation through the metrics the
+exporter publishes, the alerting and dashboards the operator generates, and the
+logs the cluster collects:
 
 ```{raw} html
 <div id="demo-player"></div>
 <script>
   document.addEventListener('DOMContentLoaded', function() {
-    AsciinemaPlayer.create('_static/demo.cast', document.getElementById('demo-player'), {
-      fit: 'width',
-      autoPlay: false,
-      poster: 'npt:0:05',
-      loop: true,
-      // The recording is already paced to be readable, so play it as recorded.
-      speed: 1,
-      rows: 25
-      // Chapter markers are embedded in the recording itself, so they cannot
-      // drift out of step with it. See demo/README.md.
-    });
+    AsciinemaPlayer.create(
+      '_static/casts/jep-0013-phase456-integration.cast',
+      document.getElementById('demo-player'),
+      {
+        fit: 'width',
+        autoPlay: false,
+        preload: false,
+        idleTimeLimit: 2,
+        poster: 'npt:7:39',
+        loop: true,
+        // The recording is already paced to be readable, so play it as recorded.
+        speed: 1,
+        rows: 25
+        // Chapter markers are embedded in the recording itself, so they cannot
+        // drift out of step with it. See demo/README.md.
+      }
+    );
   });
 </script>
 ```
