@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 jumpstarter contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Development policy for the jumpstarter OpenShell sandbox image.
+#
+# The OpenShell default policy denies all egress. A development sandbox needs
+# package registries and source hosts for the first `make sync` / `go mod
+# download` / `cargo fetch`, and for git. Everything else stays denied.
+#
+# Tighten before sharing:
+#   * replace `protocol: tcp` with `protocol: rest` + `access: read-only` (or
+#     `read-write` where a client must POST, e.g. git) to inspect requests;
+#   * narrow the binary paths to the exact executables your workflow uses;
+#   * remove any host you do not need. Credentials never belong here: attach a
+#     provider instead (see https://docs.nvidia.com/openshell/latest/how-it-works/providers/overview).
+version: 1
+
+filesystem_policy:
+  # /sandbox is the workspace and is read-write by default; list it explicitly
+  # so the intent survives if include_workdir is changed.
+  include_workdir: true
+  read_write:
+    - /tmp
+    - /sandbox
+  read_only:
+    - /bin
+    - /usr
+    - /lib
+    - /etc
+    - /opt
+
+process:
+  run_as_user: sandbox
+  run_as_group: sandbox
+
+network_policies:
+  python_packages:
+    endpoints:
+      - host: pypi.org
+        port: 443
+        protocol: tcp
+      - host: files.pythonhosted.org
+        port: 443
+        protocol: tcp
+    binaries:
+      - path: /usr/local/bin/uv
+      - path: /opt/python/*/bin/python3.14
+
+  go_modules:
+    endpoints:
+      # Module proxy and checksum database.
+      - host: proxy.golang.org
+        port: 443
+        protocol: tcp
+      - host: sum.golang.org
+        port: 443
+        protocol: tcp
+      - host: storage.googleapis.com
+        port: 443
+        protocol: tcp
+    binaries:
+      - path: /usr/local/go/bin/go
+
+  rust_crates:
+    endpoints:
+      - host: crates.io
+        port: 443
+        protocol: tcp
+      - host: index.crates.io
+        port: 443
+        protocol: tcp
+      - host: static.crates.io
+        port: 443
+        protocol: tcp
+    binaries:
+      - path: /opt/rust/cargo/bin/rustup
+      - path: /opt/rust/rustup/toolchains/*/bin/cargo
+
+  source_hosts:
+    endpoints:
+      - host: github.com
+        port: 443
+        protocol: tcp
+      - host: codeload.github.com
+        port: 443
+        protocol: tcp
+      - host: raw.githubusercontent.com
+        port: 443
+        protocol: tcp
+      - host: objects.githubusercontent.com
+        port: 443
+        protocol: tcp
+    binaries:
+      - path: /usr/bin/git
+      # git's HTTPS helper is the process that opens the connection.
+      - path: /usr/lib/git-core/git-remote-https
+      - path: /usr/lib/git-core/git-remote-http
+      - path: /usr/bin/curl

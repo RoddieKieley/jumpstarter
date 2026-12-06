@@ -1,0 +1,232 @@
+# syntax=docker/dockerfile:1.7
+# SPDX-FileCopyrightText: Copyright (c) 2026 jumpstarter contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# jumpstarter development image for OpenShell sandboxes.
+#
+# This is the OpenShell-specific variant of ../Containerfile. It differs from
+# the default "uv" devcontainer in the ways OpenShell requires:
+#
+#   * non-root USER "sandbox" (UID 1000, supplementary group 0), because
+#     Docker/Podman reject a root image and OpenShift assigns an arbitrary UID
+#     with GID 0
+#   * WORKDIR /sandbox, because Kubernetes and MicroVM always mount the
+#     workspace there
+#   * HOME and every tool cache under /sandbox, because the default OpenShell
+#     filesystem policy only allows writes to the workspace and /tmp
+#   * the full jumpstarter toolchain (Go, Python/uv, Rust, docs, controller
+#     tools, envtest assets) baked in, because the sandbox has no network by
+#     default and its ENTRYPOINT/CMD are replaced by openshell-sandbox
+#   * warm caches and versioned tool copies seeded by `jumpstarter-warm` into
+#     the workspace, because the Makefiles expect repo-local bin/ artefacts and
+#     $HOME caches that `--upload` does not transport
+#
+# Nothing here depends on OpenShell: the driver injects the trusted
+# openshell-sandbox runtime and the /.openshell channel at run time.
+
+ARG BASE_IMAGE=debian:bookworm-slim
+FROM ${BASE_IMAGE}
+
+ARG TARGETARCH
+ARG GO_VERSION=1.26.3
+ARG PYTHON_VERSION=3.14.8
+ARG ENVTEST_K8S_VERSION=1.37.0
+ARG CONTROLLER_TOOLS_VERSION=v0.23.0
+ARG KUSTOMIZE_VERSION=v5.8.2
+ARG GOLANGCI_LINT_VERSION=v2.15.0
+ARG KIND_VERSION=v0.33.0
+ARG GRPCURL_VERSION=v1.9.4
+# 1 warms the Go/uv/Cargo caches and the envtest assets at build time.
+# 0 produces a smaller image that downloads them on first use (needs network).
+ARG PREWARM=1
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    UV_LINK_MODE=copy
+
+# System packages: build essentials plus the repo's runtime/test needs.
+# sudo is deliberately absent: the sandbox has no capabilities, so it could
+# never escalate.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        bash ca-certificates curl git gzip jq less make \
+        gcc g++ pkg-config libssl-dev libffi-dev zlib1g-dev \
+        libusb-1.0-0-dev iperf3 \
+        openssh-client ripgrep shellcheck tar unzip xz-utils zip zstd \
+        procps tini \
+ && rm -rf /var/lib/apt/lists/*
+
+# --- Go -------------------------------------------------------------------
+RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${TARGETARCH}.tar.gz" \
+      -o /tmp/go.tar.gz \
+ && tar -C /usr/local -xzf /tmp/go.tar.gz \
+ && rm -f /tmp/go.tar.gz \
+ && /usr/local/go/bin/go version
+ENV PATH=/usr/local/go/bin:$PATH \
+    GOROOT=/usr/local/go
+
+# --- uv and uv-managed Python --------------------------------------------
+COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /uvx /usr/local/bin/
+ENV UV_PYTHON_INSTALL_DIR=/opt/python \
+    UV_PYTHON_BIN_DIR=/usr/local/bin
+RUN uv python install "${PYTHON_VERSION}" \
+ && PYBIN="$(uv python find "${PYTHON_VERSION}")" \
+ && ln -sf "$PYBIN" /usr/local/bin/python3 \
+ && ln -sf "$PYBIN" /usr/local/bin/python \
+ && python3 --version
+
+# --- Rust -----------------------------------------------------------------
+# The toolchain lives in /opt (read-only at run time). OpenShell replaces the
+# image environment at launch, so RUSTUP_HOME is not available inside the
+# sandbox; symlink the real toolchain binaries into /usr/local/bin instead of
+# relying on the rustup proxies.
+ENV RUSTUP_HOME=/opt/rust/rustup \
+    CARGO_HOME=/opt/rust/cargo
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --no-modify-path --profile minimal \
+               --default-toolchain stable -c rustfmt -c clippy \
+ && TOOLCHAIN="$(find /opt/rust/rustup/toolchains -mindepth 1 -maxdepth 1 -type d | head -n1)" \
+ && for b in rustc cargo rustfmt cargo-fmt cargo-clippy clippy-driver; do \
+        if [ -x "$TOOLCHAIN/bin/$b" ]; then ln -sf "$TOOLCHAIN/bin/$b" "/usr/local/bin/$b"; fi; \
+    done \
+ && /usr/local/bin/rustc --version \
+ && /usr/local/bin/cargo --version
+
+# --- Controller tools -----------------------------------------------------
+# Installed once, under /opt. jumpstarter-warm copies the versioned files into
+# $LOCALBIN in the workspace so the Makefiles' `[ -f tool-<version> ]` checks
+# succeed offline and their `ln -sf` writes land in a writable path.
+RUN mkdir -p /opt/jumpstarter/tools \
+ && GOBIN=/opt/jumpstarter/tools go install \
+        "sigs.k8s.io/controller-tools/cmd/controller-gen@${CONTROLLER_TOOLS_VERSION}" \
+ && GOBIN=/opt/jumpstarter/tools go install \
+        "sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.22" \
+ && GOBIN=/opt/jumpstarter/tools go install \
+        "sigs.k8s.io/kustomize/kustomize/v5@${KUSTOMIZE_VERSION}" \
+ && GOBIN=/opt/jumpstarter/tools go install \
+        "sigs.k8s.io/kind@${KIND_VERSION}" \
+ && GOBIN=/opt/jumpstarter/tools go install \
+        "github.com/fullstorydev/grpcurl/cmd/grpcurl@${GRPCURL_VERSION}" \
+ && GOBIN=/opt/jumpstarter/tools go install \
+        "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" \
+ && mv /opt/jumpstarter/tools/controller-gen "/opt/jumpstarter/tools/controller-gen-${CONTROLLER_TOOLS_VERSION}" \
+ && ln -sf "controller-gen-${CONTROLLER_TOOLS_VERSION}" /opt/jumpstarter/tools/controller-gen \
+ && mv /opt/jumpstarter/tools/setup-envtest /opt/jumpstarter/tools/setup-envtest-release-0.22 \
+ && ln -sf setup-envtest-release-0.22 /opt/jumpstarter/tools/setup-envtest \
+ && mv /opt/jumpstarter/tools/kustomize "/opt/jumpstarter/tools/kustomize-${KUSTOMIZE_VERSION}" \
+ && ln -sf "kustomize-${KUSTOMIZE_VERSION}" /opt/jumpstarter/tools/kustomize \
+ && mv /opt/jumpstarter/tools/kind "/opt/jumpstarter/tools/kind-${KIND_VERSION}" \
+ && ln -sf "kind-${KIND_VERSION}" /opt/jumpstarter/tools/kind \
+ && mv /opt/jumpstarter/tools/grpcurl "/opt/jumpstarter/tools/grpcurl-${GRPCURL_VERSION}" \
+ && ln -sf "grpcurl-${GRPCURL_VERSION}" /opt/jumpstarter/tools/grpcurl \
+ && mv /opt/jumpstarter/tools/golangci-lint "/opt/jumpstarter/tools/golangci-lint-${GOLANGCI_LINT_VERSION}" \
+ && ln -sf "golangci-lint-${GOLANGCI_LINT_VERSION}" /opt/jumpstarter/tools/golangci-lint
+ENV PATH=/opt/jumpstarter/tools:$PATH
+
+# envtest assets go next to the tools because the Makefiles pass
+# --bin-dir $(LOCALBIN).
+RUN /opt/jumpstarter/tools/setup-envtest use "${ENVTEST_K8S_VERSION}" \
+        --bin-dir /opt/jumpstarter/tools -p path \
+ && ls -d /opt/jumpstarter/tools/k8s/*
+
+# Login shells (OpenShell's default `bash -l`, and `sandbox exec` without
+# --no-login-shell) source /etc/profile, which resets PATH and would hide the
+# toolchains above. Restore them for every login shell.
+RUN printf '%s\n' \
+        '# jumpstarter: login shells reset PATH; restore the toolchains.' \
+        'export PATH=/opt/jumpstarter/tools:/usr/local/go/bin:/usr/local/bin:$PATH' \
+        'export RUSTUP_HOME=/opt/rust/rustup' \
+        '# Caches live on the container filesystem, not the workspace: the' \
+        '# default Kubernetes workspace PVC is 2Gi and a full toolchain cache' \
+        '# does not fit. Move them with JUMPSTARTER_CACHE_DIR if needed.' \
+        'export JUMPSTARTER_CACHE_DIR="${JUMPSTARTER_CACHE_DIR:-/tmp/jumpstarter}"' \
+        'export GOPATH="${GOPATH:-$JUMPSTARTER_CACHE_DIR/go}"' \
+        'export GOMODCACHE="${GOMODCACHE:-$JUMPSTARTER_CACHE_DIR/go/pkg/mod}"' \
+        'export GOCACHE="${GOCACHE:-$JUMPSTARTER_CACHE_DIR/go-build}"' \
+        'export UV_CACHE_DIR="${UV_CACHE_DIR:-$JUMPSTARTER_CACHE_DIR/uv}"' \
+        'export CARGO_HOME="${CARGO_HOME:-$JUMPSTARTER_CACHE_DIR/cargo}"' \
+        'export LOCALBIN="${LOCALBIN:-$JUMPSTARTER_CACHE_DIR/bin}"' \
+        > /etc/profile.d/10-jumpstarter.sh \
+ && chmod 0644 /etc/profile.d/10-jumpstarter.sh
+
+# --- Warm caches (optional) ----------------------------------------------
+# Caches are content-addressed and path-independent for Go, uv, and Cargo.
+# They are seeded into the workspace by jumpstarter-warm rather than mounted,
+# because the workspace volume is the only writable persistent location.
+RUN mkdir -p /tmp/prewarm/repo/controller/deploy/operator /tmp/prewarm/repo/e2e/test /opt/jumpstarter/warm
+COPY controller/go.mod controller/go.sum /tmp/prewarm/repo/controller/
+COPY controller/deploy/operator/go.mod controller/deploy/operator/go.sum /tmp/prewarm/repo/controller/deploy/operator/
+COPY e2e/test/go.mod e2e/test/go.sum /tmp/prewarm/repo/e2e/test/
+RUN if [ "${PREWARM}" = "1" ]; then \
+        for m in repo/controller repo/controller/deploy/operator repo/e2e/test; do \
+            ( cd "/tmp/prewarm/${m}" \
+           && GOMODCACHE=/opt/jumpstarter/warm/go-mod \
+              GOCACHE=/tmp/gocache \
+              go mod download ) || exit 1; \
+        done \
+     && du -sh /opt/jumpstarter/warm/go-mod; \
+    fi
+
+COPY .git /tmp/prewarm/repo/.git
+COPY python /tmp/prewarm/repo/python
+RUN if [ "${PREWARM}" = "1" ]; then \
+        cd /tmp/prewarm/repo/python \
+     && UV_CACHE_DIR=/opt/jumpstarter/warm/uv \
+        uv sync --all-packages --all-extras --group docs --group dev --frozen \
+     && rm -rf /tmp/prewarm/repo/python/.venv \
+     && du -sh /opt/jumpstarter/warm/uv; \
+    fi
+
+COPY rust /tmp/prewarm/repo/rust
+RUN if [ "${PREWARM}" = "1" ]; then \
+        CARGO_HOME=/opt/jumpstarter/warm/cargo \
+        cargo fetch --locked --manifest-path /tmp/prewarm/repo/rust/Cargo.toml \
+     && du -sh /opt/jumpstarter/warm/cargo; \
+    fi
+
+RUN rm -rf /tmp/prewarm /tmp/gocache
+
+# --- Sandbox identity -----------------------------------------------------
+# UID 1000 with supplementary group 0 is the OpenShift-friendly pair: an
+# arbitrary UID still has group 0, and every pre-created directory is
+# group-writable. The primary GID stays 1000 so `run_as_group: sandbox` is a
+# valid non-root selector.
+RUN groupadd --gid 1000 sandbox \
+ && useradd --uid 1000 --gid 1000 --groups 0 --home-dir /sandbox \
+            --shell /bin/bash sandbox \
+ && install -d -o sandbox -g 0 \
+        /sandbox \
+        /sandbox/.cache \
+        /sandbox/.config \
+        /sandbox/.local/share \
+        /sandbox/.local/state \
+ && chown -R sandbox:0 /sandbox \
+ && chgrp -R 0 /sandbox \
+ && chmod -R g=u /sandbox
+
+COPY --chmod=0755 .devcontainer/openshell/warm-caches.sh /usr/local/bin/jumpstarter-warm
+
+USER sandbox
+WORKDIR /sandbox
+
+# OpenShell replaces the container environment at launch: only PATH and HOME
+# survive, and HOME is set to the workspace (/sandbox). These values are for
+# devcontainer clients; inside a sandbox /etc/profile.d/10-jumpstarter.sh
+# restores the same paths for login shells. Caches live in /tmp because the
+# default Kubernetes workspace PVC (2Gi) is too small for a full toolchain
+# cache.
+ENV HOME=/sandbox \
+    PATH=/opt/jumpstarter/tools:/usr/local/go/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin \
+    RUSTUP_HOME=/opt/rust/rustup \
+    JUMPSTARTER_CACHE_DIR=/tmp/jumpstarter \
+    GOPATH=/tmp/jumpstarter/go \
+    GOMODCACHE=/tmp/jumpstarter/go/pkg/mod \
+    GOCACHE=/tmp/jumpstarter/go-build \
+    UV_CACHE_DIR=/tmp/jumpstarter/uv \
+    CARGO_HOME=/tmp/jumpstarter/cargo \
+    LOCALBIN=/tmp/jumpstarter/bin
+
+# OpenShell replaces the entrypoint with the trusted sandbox runtime, so this
+# CMD is only used by devcontainer clients. Do not rely on it.
+CMD ["bash", "-l"]
