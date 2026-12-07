@@ -37,7 +37,8 @@ Selection:
 | Image `USER` | root (base default); `remoteUser: vscode` | `sandbox` (UID 1000, primary GID 1000, supplementary group 0) |
 | `WORKDIR` | `/opt` | `/sandbox` |
 | `HOME` | the base image's root-owned default | `/sandbox` (set by the sandbox runtime) |
-| Caches | `$HOME` | `/tmp/jumpstarter` (ephemeral; the workspace PVC is only 2Gi) |
+| Repository | `/opt` | `/sandbox/src/<git-host>/<org>/<repo>` (this project: `/sandbox/src/github.com/jumpstarter-dev/jumpstarter`) |
+| Caches | `$HOME` | `/tmp/jumpstarter` (ephemeral; the workspace PVC is 8Gi in the current dev gateway) |
 | Toolchain | Python/uv only | Go 1.26.3, Python 3.14.8 + uv, Rust stable, docs, controller tools, envtest |
 | Lifecycle | `make sync`, `pre-commit install` on create/start | no lifecycle commands; `jumpstarter-warm` seeds caches instead |
 | Devices | binds `/dev/bus/usb` | none (OpenShell has no device passthrough) |
@@ -85,10 +86,11 @@ openshell sandbox create \
   --from localhost/jumpstarter-openshell:dev \
   --cpu 4 --memory 8Gi \
   --policy .devcontainer/openshell/sandbox-policy.yaml \
-  --upload .:/sandbox
+  --upload .:/sandbox/src/github.com/jumpstarter-dev/jumpstarter
 ```
 
-`--upload` copies the repository into the workspace and respects `.gitignore`
+`--upload` copies the repository to
+`/sandbox/src/github.com/jumpstarter-dev/jumpstarter` and respects `.gitignore`
 (so `controller/bin/`, `.venv`, and test data stay out). `--upload` cannot be
 combined with a trailing command; the sandbox opens a login shell.
 
@@ -102,8 +104,9 @@ OpenShell replaces the container environment at launch: only `PATH` and `HOME`
 survive, and it sets `HOME=/sandbox`. That is why the image does not rely on
 cache environment variables: `/etc/profile.d/10-jumpstarter.sh` restores them
 for login shells, and `jumpstarter-warm` seeds `/tmp/jumpstarter/{uv,go,cargo}`
-plus the versioned tools. Caches live in `/tmp` because the default Kubernetes
-workspace PVC is 2Gi, which a full toolchain cache would fill. Set
+plus the versioned tools. Caches live in `/tmp` because the Kubernetes
+workspace PVC is 8Gi in the current dev gateway, which a full toolchain cache
+would fill. Set
 `JUMPSTARTER_CACHE_DIR` to relocate them (for example to a larger volume).
 Re-running `jumpstarter-warm` after a pod restart is cheap (~5 s) because the
 image carries the read-only source caches.
@@ -111,9 +114,9 @@ image carries the read-only source caches.
 Typical smoke tests:
 
 ```sh
-openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox && go version && uv --version && rustc --version'
-openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox && make -C controller build'
-openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox && make -C python lint'
+openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox/src/github.com/jumpstarter-dev/jumpstarter && go version && uv --version && rustc --version'
+openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox/src/github.com/jumpstarter-dev/jumpstarter && make -C controller build'
+openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox/src/github.com/jumpstarter-dev/jumpstarter && make -C python lint'
 ```
 
 Notes:
@@ -148,7 +151,7 @@ not provide:
 For a dev server inside the sandbox, bind loopback and forward explicitly:
 
 ```sh
-openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox && python3 -m http.server 8000 --bind 127.0.0.1' &
+openshell sandbox exec -n js-dev -- bash -lc 'cd /sandbox/src/github.com/jumpstarter-dev/jumpstarter && python3 -m http.server 8000 --bind 127.0.0.1' &
 openshell forward start 8000 js-dev
 ```
 

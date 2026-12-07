@@ -11,8 +11,8 @@
   },
   "remoteUser": "sandbox",
   "containerUser": "sandbox",
-  "workspaceFolder": "/sandbox",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/sandbox,type=bind",
+  "workspaceFolder": "/sandbox/src/github.com/jumpstarter-dev/jumpstarter",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/sandbox/src/github.com/jumpstarter-dev/jumpstarter,type=bind",
   "remoteEnv": {
     "LOCALBIN": "/sandbox/.local/bin"
   },

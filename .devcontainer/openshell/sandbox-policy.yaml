@@ -22,12 +22,23 @@ filesystem_policy:
   read_write:
     - /tmp
     - /sandbox
+    # PTY and terminal tests (pyserial/console, streaming, cli shells) need
+    # these. Without them pty.openpty() fails with "out of pty devices".
+    - /dev/pts
+    - /dev/ptmx
+    - /dev/tty
+    - /dev/shm
   read_only:
     - /bin
     - /usr
     - /lib
     - /etc
     - /opt
+    # Test and tooling fixtures read these devices directly. /dev/zero is
+    # required by the jumpstarter-exec large-output integration tests; without
+    # it the sandbox denies the read and the tests see zero bytes.
+    - /dev/zero
+    - /dev/urandom
 
 process:
   run_as_user: sandbox
