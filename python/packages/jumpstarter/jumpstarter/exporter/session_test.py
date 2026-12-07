@@ -666,7 +666,7 @@ async def test_log_stream_delivers_records_logged_before_it_opened(caplog):
 
     with session, caplog.at_level(logging.INFO, logger=log.name):
         async with (
-            session.serve_tcp_async("127.0.0.1", 0) as port,
+            session.serve_tcp_async("0.0.0.0", 0) as port,
             grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel,
             create_task_group() as tg,
         ):
@@ -692,7 +692,7 @@ async def test_serve_tcp_async_insecure():
         root_device=driver,
     )
     with session:
-        async with session.serve_tcp_async("127.0.0.1", 0) as bound_port:
+        async with session.serve_tcp_async("0.0.0.0", 0) as bound_port:
             async with grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
                 stub = jumpstarter_pb2_grpc.ExporterServiceStub(channel)
                 response = await stub.GetReport(empty_pb2.Empty())
@@ -715,7 +715,7 @@ async def test_serve_tcp_passphrase_correct():
     session = Session(uuid=driver.uuid, labels=driver.labels, root_device=driver)
     with session:
         async with session.serve_tcp_async(
-            "127.0.0.1", 0, interceptors=[PassphraseInterceptor(passphrase)]
+            "0.0.0.0", 0, interceptors=[PassphraseInterceptor(passphrase)]
         ) as bound_port:
             # Attach passphrase as metadata
             metadata = ((PASSPHRASE_METADATA_KEY, passphrase),)
@@ -735,7 +735,7 @@ async def test_serve_tcp_passphrase_rejected():
     session = Session(uuid=driver.uuid, labels=driver.labels, root_device=driver)
     with session:
         async with session.serve_tcp_async(
-            "127.0.0.1", 0, interceptors=[PassphraseInterceptor(passphrase)]
+            "0.0.0.0", 0, interceptors=[PassphraseInterceptor(passphrase)]
         ) as bound_port:
             metadata = ((PASSPHRASE_METADATA_KEY, "wrong-passphrase"),)
             async with grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
@@ -755,7 +755,7 @@ async def test_serve_tcp_passphrase_missing():
     session = Session(uuid=driver.uuid, labels=driver.labels, root_device=driver)
     with session:
         async with session.serve_tcp_async(
-            "127.0.0.1", 0, interceptors=[PassphraseInterceptor(passphrase)]
+            "0.0.0.0", 0, interceptors=[PassphraseInterceptor(passphrase)]
         ) as bound_port, grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
             stub = jumpstarter_pb2_grpc.ExporterServiceStub(channel)
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
@@ -778,7 +778,7 @@ async def test_serve_tcp_passphrase_rejected_logs_warning(caplog):
     session = Session(uuid=driver.uuid, labels=driver.labels, root_device=driver)
     with session:
         async with session.serve_tcp_async(
-            "127.0.0.1", 0, interceptors=[PassphraseInterceptor(passphrase)]
+            "0.0.0.0", 0, interceptors=[PassphraseInterceptor(passphrase)]
         ) as bound_port:
             metadata = ((PASSPHRASE_METADATA_KEY, "wrong-passphrase"),)
             async with grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
@@ -814,7 +814,7 @@ async def test_serve_tcp_passphrase_missing_logs_warning(caplog):
     session = Session(uuid=driver.uuid, labels=driver.labels, root_device=driver)
     with session:
         async with session.serve_tcp_async(
-            "127.0.0.1", 0, interceptors=[PassphraseInterceptor(passphrase)]
+            "0.0.0.0", 0, interceptors=[PassphraseInterceptor(passphrase)]
         ) as bound_port, grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
             stub = jumpstarter_pb2_grpc.ExporterServiceStub(channel)
             with (
@@ -842,7 +842,7 @@ async def test_serve_tcp_passphrase_correct_no_warning_log(caplog):
     session = Session(uuid=driver.uuid, labels=driver.labels, root_device=driver)
     with session:
         async with session.serve_tcp_async(
-            "127.0.0.1", 0, interceptors=[PassphraseInterceptor(passphrase)]
+            "0.0.0.0", 0, interceptors=[PassphraseInterceptor(passphrase)]
         ) as bound_port:
             metadata = ((PASSPHRASE_METADATA_KEY, passphrase),)
             async with grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
@@ -901,7 +901,7 @@ async def test_log_stream_returns_enriched_fields():
         session._logging_handler.emit(record)
 
         async with (
-            session.serve_tcp_async("127.0.0.1", 0) as bound_port,
+            session.serve_tcp_async("0.0.0.0", 0) as bound_port,
             grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel,
         ):
             stub = jumpstarter_pb2_grpc.ExporterServiceStub(channel)
@@ -943,7 +943,7 @@ async def test_log_stream_without_enriched_fields():
         test_logger.info("Simple message")
 
         async with (
-            session.serve_tcp_async("127.0.0.1", 0) as bound_port,
+            session.serve_tcp_async("0.0.0.0", 0) as bound_port,
             grpc.aio.insecure_channel(f"127.0.0.1:{bound_port}") as channel,
         ):
             stub = jumpstarter_pb2_grpc.ExporterServiceStub(channel)
@@ -996,7 +996,7 @@ async def test_log_stream_gives_every_reader_every_record(caplog):
 
     with session, caplog.at_level(logging.INFO, logger=log.name):
         async with (
-            session.serve_tcp_async("127.0.0.1", 0) as port,
+            session.serve_tcp_async("0.0.0.0", 0) as port,
             grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel,
             create_task_group() as tg,
         ):
@@ -1238,7 +1238,7 @@ async def _resource_upload(session: Session, driver: Driver):
             scope.cancel()
 
     async with (
-        session.serve_tcp_async("127.0.0.1", 0) as session_port,
+        session.serve_tcp_async("0.0.0.0", 0) as session_port,
         TemporaryTcpListener(relay) as (relay_host, relay_port),
         grpc.aio.insecure_channel(f"{relay_host}:{relay_port}") as channel,
     ):

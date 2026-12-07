@@ -14,6 +14,21 @@ def _no_proxy_environment(monkeypatch):
             monkeypatch.delenv(name)
 
 
+@pytest.fixture(autouse=True)
+def _no_subprocess_coverage(monkeypatch):
+    """Keep pytest-cov's subprocess instrumentation out of child processes.
+
+    pytest-cov exports COV_CORE_* to every child while --cov is active. Nested
+    pytest runs then load coverage with a config resolved from their temporary
+    rootdir (statement-only), which pollutes output-asserting tests and makes
+    ``coverage combine`` fail with "Can't combine statement coverage data with
+    branch data". The in-process coverage of the test run is unaffected.
+    """
+    for name in list(os.environ):
+        if name.startswith("COV_CORE_") or name == "COVERAGE_PROCESS_START":
+            monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def anyio_backend():
     return "asyncio"

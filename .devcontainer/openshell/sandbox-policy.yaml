@@ -107,3 +107,27 @@ network_policies:
       - path: /usr/lib/git-core/git-remote-https
       - path: /usr/lib/git-core/git-remote-http
       - path: /usr/bin/curl
+
+  # Development-only: suites that fetch controller versions (quay.io), U-Boot
+  # RPMs (Fedora) and OVMF release assets (GitHub) run in the Python
+  # interpreter. These are test/build fetches, not application traffic; do not
+  # copy this block into a shared or production policy.
+  test_fetches:
+    endpoints:
+      - host: quay.io
+        port: 443
+        protocol: tcp
+      - host: kojipkgs.fedoraproject.org
+        port: 443
+        protocol: tcp
+      - host: github.com
+        port: 443
+        protocol: tcp
+      - host: objects.githubusercontent.com
+        port: 443
+        protocol: tcp
+      - host: release-assets.githubusercontent.com
+        port: 443
+        protocol: tcp
+    binaries:
+      - path: /opt/python/*/bin/python3.14

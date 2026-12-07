@@ -131,9 +131,12 @@ Notes:
   symlinked into `/usr/local/bin`, because OpenShell drops `RUSTUP_HOME` at
   launch; cargo uses `CARGO_HOME=/tmp/jumpstarter/cargo`.
 - The policy permits PyPI, the Go proxy + checksum DB, crates.io, and GitHub
-  over TLS. It is a development convenience, not a least-privilege statement;
+  over TLS, plus a **development-only** `test_fetches` block for `quay.io`,
+  `kojipkgs.fedoraproject.org`, and GitHub release assets used by the test
+  suites. It is a development convenience, not a least-privilege statement;
   tighten it (use `protocol: rest` with `access: read-only` where possible,
-  remove unused hosts, pin binaries) before sharing the sandbox.
+  remove unused hosts, pin binaries) before sharing the sandbox, and drop
+  `test_fetches` outside development.
 - Secrets must go through providers, not `--env`. Nothing secret is baked into
   the image.
 
@@ -147,6 +150,8 @@ not provide:
 - USB-device and other hardware exporter tests (`/dev/bus/usb`)
 - `make -C controller protobuf-gen` (it shells out to a `buf` container)
 - anything requiring `sudo`, systemd, `CAP_SYS_ADMIN`, or `/dev/kvm`
+- UDP-based driver tests (`tftp`, `snmp`) while the sandbox's `sendto`/`sendmsg`
+  interception returns `EDESTADDRREQ`; run them on the host
 
 For a dev server inside the sandbox, bind loopback and forward explicitly:
 
@@ -157,20 +162,21 @@ openshell forward start 8000 js-dev
 
 ## Known gateway limitations
 
-Validated on the an OpenShell gateway running OpenShell `0.1.10-rhaiv.3`. The image
-builds, pulls, starts, applies the policy, and runs the toolchains, but two
-runtime behaviours block a full `make`-driven build on that version:
+Validated on an OpenShell gateway running OpenShell `0.1.11-rhaiv.0`. The image
+builds, pulls, starts, applies the policy, and runs the toolchains. Two runtime
+behaviours still shape the workflow:
 
-- `make` cannot execute its recipe shell: `make: /bin/sh: Operation not
-  permitted` (EPERM). Direct `fork`/`vfork`/`posix_spawn` exec, `go build`,
-  `uv`, and `python3` all work, so this is specific to the sandbox runtime
-  version, not the image.
-- Long `sandbox exec` streams are reset (`h2 protocol error ...
-  INTERNAL_ERROR`) after roughly 15 seconds. Run long commands detached with
-  `setsid` and poll, or upgrade the gateway.
-
-Validate on OpenShell 0.1.11 or later before relying on `make` inside the
-sandbox.
+- The sandbox denies even a no-op `setuid(getuid())`/`setgid(getgid())`. GNU
+  make spawns recipe programs with `posix_spawn` and `POSIX_SPAWN_RESETIDS`, so
+  without a workaround every recipe fails with `make: <program>: Operation not
+  permitted`. This image installs `/usr/local/lib/openshell-noresetids.so` and
+  a `/usr/local/bin/make` wrapper that clears the flag; `make` works as
+  shipped. Remove both when the runtime allows a no-op id reset. A caller that
+  invokes `/usr/bin/make` directly bypasses the wrapper (recursive make from
+  the wrapper inherits the preload).
+- Long `sandbox exec` streams can be reset (`h2 protocol error ...
+  INTERNAL_ERROR`). Run long commands detached with `setsid` and poll, or
+  retry; this is a gateway issue to report upstream.
 
 ## VS Code
 

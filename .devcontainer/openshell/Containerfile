@@ -57,6 +57,23 @@ RUN apt-get update \
         procps tini \
  && rm -rf /var/lib/apt/lists/*
 
+# --- OpenShell sandbox workaround -----------------------------------------
+# The sandbox denies even a no-op setuid(getuid())/setgid(getgid()) with
+# EPERM. GNU make spawns recipes with posix_spawn and POSIX_SPAWN_RESETIDS, so
+# every recipe fails with "make: <program>: Operation not permitted". The shim
+# clears that flag (the process already runs as the sandbox uid/gid); the
+# wrapper makes /usr/bin/make use it. Remove both when the runtime allows a
+# no-op id reset again.
+COPY .devcontainer/openshell/openshell-noresetids.c /tmp/openshell-noresetids.c
+RUN gcc -shared -fPIC -O2 -o /usr/local/lib/openshell-noresetids.so /tmp/openshell-noresetids.c -ldl \
+ && rm /tmp/openshell-noresetids.c \
+ && printf '%s\n' \
+        '#!/bin/sh' \
+        '# OpenShell: the sandbox denies no-op setuid/setgid; see openshell-noresetids.so.' \
+        'export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}/usr/local/lib/openshell-noresetids.so"' \
+        'exec /usr/bin/make "$@"' > /usr/local/bin/make \
+ && chmod 0755 /usr/local/bin/make
+
 # --- Go -------------------------------------------------------------------
 RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${TARGETARCH}.tar.gz" \
       -o /tmp/go.tar.gz \

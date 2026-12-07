@@ -114,7 +114,7 @@ async def test_stream_async_left_before_the_exporter_replies_ends_the_exporters_
     with Session(root_device=driver) as session:
         async with (
             BlockingPortal() as portal,
-            session.serve_tcp_async("127.0.0.1", 0, interceptors=interceptors) as port,
+            session.serve_tcp_async("0.0.0.0", 0, interceptors=interceptors) as port,
         ):
             with ExitStack() as stack:
                 async with client_from_path(
