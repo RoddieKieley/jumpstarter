@@ -243,7 +243,7 @@ async def mock_controller(tmp_path, monkeypatch):
 
     server = grpc.aio.server()
     port = server.add_secure_port(
-        "127.0.0.1:0", grpc.ssl_server_credentials(private_key_certificate_chain_pairs=[(tls_key, tls_crt)])
+        "0.0.0.0:0", grpc.ssl_server_credentials(private_key_certificate_chain_pairs=[(tls_key, tls_crt)])
     )
 
     controller = MockController(router_endpoint=f"127.0.0.1:{port}")

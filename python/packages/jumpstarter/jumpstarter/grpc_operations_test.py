@@ -20,7 +20,7 @@ async def test_a_call_counts_as_unfinished_until_it_completes(unfinished_grpc_op
     handler = grpc.unary_unary_rpc_method_handler(echo_when_released)
     server = grpc.aio.server()
     server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("test.Echo", {"Call": handler}),))
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port("0.0.0.0:0")
     await server.start()
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
         call = channel.unary_unary("/test.Echo/Call")(b"ping")
@@ -57,7 +57,7 @@ def test_only_the_test_that_leaks_is_blamed(pytester):
         @pytest.mark.anyio
         async def test_leaves_a_server_running():
             server = grpc.aio.server()
-            server.add_insecure_port("127.0.0.1:0")
+            server.add_insecure_port("0.0.0.0:0")
             await server.start()
             servers.append(server)
 
@@ -112,7 +112,7 @@ def test_a_leak_names_the_task_still_waiting_on_it(pytester):
 
         async def start_a_server():
             server = grpc.aio.server()
-            server.add_insecure_port("127.0.0.1:0")
+            server.add_insecure_port("0.0.0.0:0")
             await server.start()
             servers.append(server)
 

@@ -1022,7 +1022,7 @@ async def _unresponsive_controller():
 
     server = grpc.aio.server()
     server.add_generic_rpc_handlers((_Hang(),))
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port("0.0.0.0:0")
     await server.start()
     channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
     try:

@@ -675,7 +675,7 @@ async def _dial_controller(dial):
 
     server = grpc.aio.server()
     jumpstarter_pb2_grpc.add_ControllerServiceServicer_to_server(Controller(), server)
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port("0.0.0.0:0")
     await server.start()
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
@@ -1091,7 +1091,7 @@ async def _unresponsive_controller(*, answer_get_lease: bool = False):
 
     server = grpc.aio.server()
     server.add_generic_rpc_handlers((_Hang(),))
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port("0.0.0.0:0")
     await server.start()
     channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
     try:

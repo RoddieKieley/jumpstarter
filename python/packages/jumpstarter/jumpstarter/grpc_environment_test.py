@@ -35,7 +35,7 @@ async def echo_once(payload):
     server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler(
         "test.Echo", {"Call": grpc.unary_unary_rpc_method_handler(echo)}
     ),))
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port("0.0.0.0:0")
     await server.start()
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:

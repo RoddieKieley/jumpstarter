@@ -474,7 +474,7 @@ fn large_output() {
             argv: vec![
                 "sh".into(),
                 "-c".into(),
-                "dd if=/dev/zero bs=1024 count=100 2>/dev/null | base64".into(),
+                "head -c 102400 /dev/urandom | base64".into(),
             ],
             env: vec![],
             cwd: None,
@@ -632,7 +632,7 @@ fn e2e_large_output() {
         &[
             "sh",
             "-c",
-            "dd if=/dev/zero bs=1024 count=100 2>/dev/null | base64",
+            "head -c 102400 /dev/urandom | base64",
         ],
         None,
     );

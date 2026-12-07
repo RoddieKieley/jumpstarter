@@ -697,7 +697,7 @@ class TestStatusMonitorWaiterConsistency:
 
         server = grpc.aio.server()
         jumpstarter_pb2_grpc.add_ExporterServiceServicer_to_server(OldExporter(), server)
-        port = server.add_insecure_port("127.0.0.1:0")
+        port = server.add_insecure_port("0.0.0.0:0")
         await server.start()
         try:
             async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:

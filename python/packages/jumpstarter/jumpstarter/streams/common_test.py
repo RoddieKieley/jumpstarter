@@ -54,7 +54,7 @@ class TrackedRouter:
 async def dropping_router():
     server = grpc.aio.server()
     router_pb2_grpc.add_RouterServiceServicer_to_server(DroppingRouter(), server)
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port("0.0.0.0:0")
     await server.start()
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
