@@ -185,13 +185,17 @@ RUN if [ "${PREWARM}" = "1" ]; then \
      && du -sh /opt/jumpstarter/warm/go-mod; \
     fi
 
-COPY .git /tmp/prewarm/repo/.git
 COPY python /tmp/prewarm/repo/python
 RUN if [ "${PREWARM}" = "1" ]; then \
         cd /tmp/prewarm/repo/python \
-     && UV_CACHE_DIR=/opt/jumpstarter/warm/uv \
+     && git init -q . \
+     && GIT_AUTHOR_NAME=prewarm GIT_AUTHOR_EMAIL=prewarm@invalid \
+        GIT_COMMITTER_NAME=prewarm GIT_COMMITTER_EMAIL=prewarm@invalid \
+        git commit -q --allow-empty -m prewarm \
+     && SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 \
+        UV_CACHE_DIR=/opt/jumpstarter/warm/uv \
         uv sync --all-packages --all-extras --group docs --group dev --frozen \
-     && rm -rf /tmp/prewarm/repo/python/.venv \
+     && rm -rf /tmp/prewarm/repo/python/.git /tmp/prewarm/repo/python/.venv \
      && du -sh /opt/jumpstarter/warm/uv; \
     fi
 
