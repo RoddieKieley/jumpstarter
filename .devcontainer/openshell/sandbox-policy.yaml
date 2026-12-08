@@ -117,6 +117,16 @@ network_policies:
       - host: quay.io
         port: 443
         protocol: tcp
+      # OCI blobs are served from Quay's CDN after the registry request.
+      - host: cdn01.quay.io
+        port: 443
+        protocol: tcp
+      - host: cdn02.quay.io
+        port: 443
+        protocol: tcp
+      - host: cdn03.quay.io
+        port: 443
+        protocol: tcp
       - host: kojipkgs.fedoraproject.org
         port: 443
         protocol: tcp
