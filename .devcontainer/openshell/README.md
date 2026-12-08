@@ -38,7 +38,7 @@ Selection:
 | `WORKDIR` | `/opt` | `/sandbox` |
 | `HOME` | the base image's root-owned default | `/sandbox` (set by the sandbox runtime) |
 | Repository | `/opt` | `/sandbox/src/<git-host>/<org>/<repo>` (this project: `/sandbox/src/github.com/jumpstarter-dev/jumpstarter`) |
-| Caches | `$HOME` | `/tmp/jumpstarter` (ephemeral; the workspace PVC is 8Gi in the current dev gateway) |
+| Caches | `$HOME` | `/tmp/jumpstarter` (ephemeral; a typical dev gateway's workspace PVC is 8Gi) |
 | Toolchain | Python/uv only | Go 1.26.3, Python 3.14.8 + uv, Rust stable, docs, controller tools, envtest |
 | Lifecycle | `make sync`, `pre-commit install` on create/start | no lifecycle commands; `jumpstarter-warm` seeds caches instead |
 | Devices | binds `/dev/bus/usb` | none (OpenShell has no device passthrough) |
@@ -48,8 +48,7 @@ Why: OpenShell runs the image with one unprivileged identity, no capabilities,
 `no-new-privileges`, `network=none`, and a Landlock policy that makes only the
 workspace and `/tmp` writable. It replaces the image entrypoint with its trusted
 `sandbox` runtime. A stock devcontainer image therefore fails or loses its
-tooling. The full requirement analysis is kept as a local workspace artifact
-(outside this repository) rather than committed documentation.
+tooling. The full requirement analysis is not committed here.
 
 ## Build
 
@@ -62,7 +61,7 @@ devcontainer build \
   --image-name ghcr.io/jumpstarter-dev/jumpstarter-devcontainer:dev
 ```
 
-Podman (the OpenShell gateway on this workstation uses the Podman driver):
+Podman (when the OpenShell gateway uses the Podman driver):
 
 ```sh
 podman build \
@@ -105,7 +104,7 @@ survive, and it sets `HOME=/sandbox`. That is why the image does not rely on
 cache environment variables: `/etc/profile.d/10-jumpstarter.sh` restores them
 for login shells, and `jumpstarter-warm` seeds `/tmp/jumpstarter/{uv,go,cargo}`
 plus the versioned tools. Caches live in `/tmp` because the Kubernetes
-workspace PVC is 8Gi in the current dev gateway, which a full toolchain cache
+workspace PVC is 8Gi in a typical dev gateway, which a full toolchain cache
 would fill. Set
 `JUMPSTARTER_CACHE_DIR` to relocate them (for example to a larger volume).
 Re-running `jumpstarter-warm` after a pod restart is cheap (~5 s) because the
@@ -162,7 +161,7 @@ openshell forward start 8000 js-dev
 
 ## Known gateway limitations
 
-Validated on an OpenShell gateway running OpenShell `0.1.11-rhaiv.0`. The image
+Validated on a Kubernetes-backed OpenShell gateway running `0.1.11-rhaiv.0`. The image
 builds, pulls, starts, applies the policy, and runs the toolchains. Two runtime
 behaviours still shape the workflow:
 

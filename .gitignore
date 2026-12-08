@@ -42,6 +42,7 @@ docs/source/reference/crds/*.md
 # Local tooling
 .scratch/
 .specify/
+.opencode/
 .envrc
 specs/
 docs/source/reference/coverage.xml
